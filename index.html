@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Freeman Factory on Tour</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0910;color:#fff;font:17px/1.5 "Arial Narrow",Arial,sans-serif;overscroll-behavior:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0;-webkit-user-select:none;user-select:none}
+#front{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(18px,4vw,48px);background:linear-gradient(#0b091000 30%,#0b0910e6 78%),url(cover.jpg) 58% 30%/cover}
+h1{margin:0;font-size:20px}h1 img{display:block;height:min(52vh,72vw);width:auto}
+p{margin:10px 0 0;max-width:62ch}
+button{margin-top:18px;align-self:flex-start;min-height:56px;padding:0 34px;border:0;background:#78f3fc;color:#050f10;font:800 21px Arial,sans-serif;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#load{margin-top:22px;max-width:520px}
+#bar{height:10px;background:#ffffff33}
+#fill{height:100%;width:0;background:#78f3fc}
+#turn{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px;background:#0b0910;font-size:22px}
+[hidden]{display:none!important}
+@media (orientation:portrait) and (pointer:coarse){body.playing #turn{display:grid}}
+@media (max-height:420px){p{font-size:15px;margin-top:6px}button{margin-top:10px;min-height:48px}}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="-1"></canvas>
+<main id="front">
+  <h1><img src="logo.png" alt="Freeman Factory on Tour" width="1024" height="848"></h1>
+  <p>Two minutes on the pad in TOXIC. Make smoke, pop tyres, beat your best score.</p>
+  <button id="play">Load game</button>
+  <div id="load" hidden><div id="bar"><div id="fill"></div></div><p id="note" role="status">Loading</p></div>
+</main>
+<div id="turn">Turn your phone sideways to drive.</div>
+<script src="game.loader.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  // The two big files are stored gzipped and in pieces, so join and unpack them as Unity asks for them.
+  const packed = {
+    'game.data': { type: 'application/octet-stream', pieces: +"3" },
+    'game.wasm': { type: 'application/wasm', pieces: +"1" }
+  };
+  const realFetch = window.fetch.bind(window);
+  // Unity cannot see how much of these has arrived, so count it here. The build writes the size in.
+  const total = +"83148691" || 43e6;
+  let got = 0;
+  const count = () => new TransformStream({ transform(chunk, out) {
+    got += chunk.byteLength;
+    const share = Math.min(1, got / total);
+    $('fill').style.width = Math.round(share * 90) + '%';
+    $('note').textContent = share < 1 ? 'Loading ' + Math.round(share * 100) + '%' : 'Starting';
+    out.enqueue(chunk);
+  } });
+  window.fetch = async (url, options) => {
+    const name = String(url && url.url || url).split('/').pop().split('?')[0];
+    if (!packed[name]) return realFetch(url, options);
+    const { type, pieces } = packed[name];
+    // Read each piece as it comes. Waiting for all of them to start could leave one blocking the next.
+    const parts = Array.from({ length: pieces }, (_, i) => realFetch(name + '.' + (i + 1) + '.bin'));
+    const joined = count();
+    (async () => {
+      for (const [i, part] of parts.entries()) {
+        const r = await part;
+        if (!r.ok) throw new Error(name + ' did not download (' + r.status + ')');
+        await r.body.pipeTo(joined.writable, { preventClose: i < pieces - 1 });
+      }
+    })().catch(e => { fail(e); joined.writable.abort(e).catch(() => {}); });
+    return new Response(joined.readable.pipeThrough(new DecompressionStream('gzip')), { headers: { 'Content-Type': type } });
+  };
+  const fail = e => {
+    console.error(e);
+    $('front').hidden = false;
+    $('load').hidden = false;
+    $('note').textContent = 'The game could not start: ' + (e && e.message || e);
+  };
+  $('play').addEventListener('click', async () => {
+    $('play').hidden = true;
+    $('load').hidden = false;
+    document.body.classList.add('playing');
+    if (matchMedia('(pointer:coarse)').matches) {
+      try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch (e) { /* iPhones refuse both */ }
+    }
+    try {
+      window.game = await createUnityInstance($('game'), {
+        dataUrl: 'game.data', codeUrl: 'game.wasm', frameworkUrl: 'game.framework.js',
+        companyName: 'Freeman Factory', productName: 'Freeman Factory on Tour', productVersion: '0.35.0',
+        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+        showBanner: (message, type) => { if (type === 'error') fail(message); else console.warn(message); }
+      }, p => {
+        if (p >= .9 && got >= total) { $('fill').style.width = Math.round(p * 100) + '%'; $('note').textContent = 'Starting'; }
+      });
+      $('front').hidden = true;
+      $('game').focus();
+    } catch (e) { fail(e); }
+  });
+}
+</script>
+</body>
+</html>
