@@ -32,7 +32,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
   <div id="load" hidden><div id="bar"><div id="fill"></div></div><p id="note" role="status">Loading</p></div>
 </main>
 <div id="turn">Turn your phone sideways to drive.</div>
-<script src="game.loader.js"></script>
+<script src="0.41.0/game.loader.js"></script>
 <script>
 {
   const $ = id => document.getElementById(id);
@@ -43,7 +43,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
   };
   const realFetch = window.fetch.bind(window);
   // Unity cannot see how much of these has arrived, so count it here. The build writes the size in.
-  const total = +"83148691" || 43e6;
+  const total = +"81720910" || 43e6;
   let got = 0;
   const count = () => new TransformStream({ transform(chunk, out) {
     got += chunk.byteLength;
@@ -57,7 +57,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
     if (!packed[name]) return realFetch(url, options);
     const { type, pieces } = packed[name];
     // Read each piece as it comes. Waiting for all of them to start could leave one blocking the next.
-    const parts = Array.from({ length: pieces }, (_, i) => realFetch(name + '.' + (i + 1) + '.bin'));
+    const parts = Array.from({ length: pieces }, (_, i) => realFetch('0.41.0/' + name + '.' + (i + 1) + '.bin'));
     const joined = count();
     (async () => {
       for (const [i, part] of parts.entries()) {
@@ -83,8 +83,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
     }
     try {
       window.game = await createUnityInstance($('game'), {
-        dataUrl: 'game.data', codeUrl: 'game.wasm', frameworkUrl: 'game.framework.js',
-        companyName: 'Freeman Factory', productName: 'Freeman Factory on Tour', productVersion: '0.35.0',
+        dataUrl: '0.41.0/game.data', codeUrl: '0.41.0/game.wasm', frameworkUrl: '0.41.0/game.framework.js',
+        companyName: 'Freeman Factory', productName: 'Freeman Factory on Tour', productVersion: '0.41.0',
         devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
         showBanner: (message, type) => { if (type === 'error') fail(message); else console.warn(message); }
       }, p => {
